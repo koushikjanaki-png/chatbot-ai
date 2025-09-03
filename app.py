@@ -1,85 +1,46 @@
+import os
 import streamlit as st
-import openai
-import base64
-import requests
-
-# -----------------------------
-# 🔑 Hardcode your API key here
-# -----------------------------
-openai.api_key = "sk-your-api-key-here"   # <-- replace with your real key
-
-# Model (must support text + images for image Q&A)
-MODEL = "gpt-4o-mini"
-
-st.title("🤖 Chatbot AI")
-
-# Chat history
-if "messages" not in st.session_state:
-    st.session_state.messages = []
-
-# Image upload
-uploaded = st.file_uploader("Upload an image (optional)", type=["png", "jpg", "jpeg"])
-
-# User text input
-user_msg = st.text_input("Ask something:")
-
-if st.button("Send"):
-    if not user_msg and not uploaded:
-        st.warning("Please type a message or upload an image.")
-    else:
-        with st.spinner("Thinking..."):
-            try:
-                if uploaded:
-                    # Convert image to base64 data URL
-                    b64 = base64.b64encode(uploaded.read()).decode("utf-8")
-                    data_url = f"data:image/png;base64,{b64}"
-
-                    payload = {
-                        "model": MODEL,
-                        "messages": [
-                            {"role": "system", "content": "You are a helpful chatbot AI."},
-                            {"role": "user", "content": [
-                                {"type": "input_text", "text": user_msg or "Describe this image."},
-                                {"type": "input_image", "image_url": data_url}
-                            ]}
-                        ]
-                    }
-
-                    headers = {"Authorization": f"Bearer {openai.api_key}", "Content-Type": "application/json"}
-                    resp = requests.post("https://api.openai.com/v1/chat/completions", headers=headers, json=payload)
-                    resp.raise_for_status()
-                    answer = resp.json()["choices"][0]["message"]["content"]
-
-                else:
-                    # Text only
-                    response = openai.ChatCompletion.create(
-                        model=MODEL,
-                        messages=[
-                            {"role": "system", "content": "You are a helpful chatbot AI."},
-                            {"role": "user", "content": user_msg}
-                        ]
-                    )
-                    answer = response["choices"][0]["message"]["content"]
-
-                st.session_state.messages.append({"user": user_msg, "bot": answer})
-
-            except Exception as e:
-                st.error(f"Error: {e}")
-
-# Show chat history
-for chat in st.session_state.messages:
-    st.markdown(f"**You:** {chat['user']}")
-    st.markdown(f"**Chatbot:** {chat['bot']}")
 from openai import OpenAI
 
+# Initialize OpenAI client
 client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
 
-response = client.chat.completions.create(
-    model="gpt-3.5-turbo",
-    messages=[
-        {"role": "system", "content": "You are a helpful assistant."},
-        {"role": "user", "content": user_input},
-    ]
-)
+# Streamlit app
+st.set_page_config(page_title="Chatbot AI", page_icon="🤖")
+st.title("🤖 Chatbot AI")
 
-st.write(response.choices[0].message.content)
+# Store conversation in session state
+if "messages" not in st.session_state:
+    st.session_state.messages = [
+        {"role": "system", "content": "You are a helpful assistant."}
+    ]
+
+# Display previous messages
+for msg in st.session_state.messages:
+    if msg["role"] == "user":
+        st.chat_message("user").markdown(msg["content"])
+    elif msg["role"] == "assistant":
+        st.chat_message("assistant").markdown(msg["content"])
+
+# Input box for new message
+if user_input := st.chat_input("Type your message..."):
+    # Add user message
+    st.session_state.messages.append({"role": "user", "content": user_input})
+    st.chat_message("user").markdown(user_input)
+
+    # Get response from OpenAI
+    try:
+        response = client.chat.completions.create(
+            model="gpt-3.5-turbo",
+            messages=st.session_state.messages
+        )
+        assistant_reply = response.choices[0].message.content
+
+        # Add assistant response
+        st.session_state.messages.append(
+            {"role": "assistant", "content": assistant_reply}
+        )
+        st.chat_message("assistant").markdown(assistant_reply)
+
+    except Exception as e:
+        st.error(f"⚠️ Error: {e}")
